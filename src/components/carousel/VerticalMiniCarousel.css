@@ -1,0 +1,101 @@
+.mini-v-carousel {
+  position: relative;
+  width: 118px;
+  height: 440px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 6px;
+  flex-shrink: 0;
+  user-select: none;
+  touch-action: none;
+}
+
+.mini-v-nav-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-light);
+  background-color: var(--bg-page);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 120;
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+.mini-v-nav-btn:hover {
+  background-color: var(--bg-inverse);
+  color: var(--text-inverse);
+  border-color: var(--bg-inverse);
+}
+
+.mini-v-stage {
+  position: relative;
+  width: 100%;
+  flex: 1;
+  overflow: hidden;
+  perspective: 700px;
+  transform-style: preserve-3d;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+}
+
+.mini-v-stage:active {
+  cursor: grabbing;
+}
+
+.mini-v-node {
+  position: absolute;
+  width: 86px;
+  height: 68px;
+  padding: 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background-color: var(--bg-stage);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  will-change: transform, opacity;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.mini-v-node.is-active {
+  border-color: var(--border-strong);
+  box-shadow: 0 0 0 1px var(--border-strong);
+  background-color: var(--bg-surface);
+}
+
+.mini-v-node:hover {
+  border-color: var(--border-medium);
+}
+
+.mini-v-node img {
+  width: 92%;
+  height: 92%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+@media (max-width: 768px) {
+  .mini-v-carousel {
+    width: 100%;
+    height: 112px;
+    flex-direction: row;
+    padding: 6px 10px;
+  }
+  .mini-v-stage {
+    height: 100%;
+  }
+  .mini-v-node {
+    width: 78px;
+    height: 62px;
+  }
+}

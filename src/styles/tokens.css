@@ -1,0 +1,35 @@
+:root {
+  /* Color Palette — Minimalist Architectural */
+  --bg-page: #faf9f6;
+  --bg-surface: #ffffff;
+  --bg-stage: #f4f3ef;
+  --bg-muted: #efefeb;
+  --bg-inverse: #0d0d0d;
+
+  --text-primary: #0d0d0d;
+  --text-secondary: #5e5e5e;
+  --text-muted: #8a8a86;
+  --text-inverse: #ffffff;
+
+  --border-light: #e5e4df;
+  --border-medium: #cfcec8;
+  --border-strong: #0d0d0d;
+
+  --shadow-subtle: 0 4px 20px rgba(0, 0, 0, 0.04);
+  --shadow-elevated: 0 18px 48px rgba(0, 0, 0, 0.08);
+
+  /* Typography */
+  --font-display: 'Syne', 'Inter', sans-serif;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+
+  /* Spacing & Radii */
+  --container-max: 1400px;
+  --header-height: 76px;
+  --radius-sm: 4px;
+  --radius-md: 10px;
+  --radius-lg: 18px;
+  --radius-pill: 9999px;
+
+  /* Transitions */
+  --ease-editorial: cubic-bezier(0.22, 1, 0.36, 1);
+}
