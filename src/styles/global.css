@@ -153,9 +153,8 @@ ol {
   border-color: var(--border-strong);
 }
 
-/* Sneaker Studio Image Isolation */
+/* Sneaker Studio Image Isolation (Transparent PNGs) */
 .sneaker-cutout {
-  mix-blend-mode: multiply;
   user-select: none;
   -webkit-user-drag: none;
 }

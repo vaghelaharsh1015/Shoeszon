@@ -1,204 +1,459 @@
-.orbit360-section {
-  padding: 20px 0 48px;
-  min-height: calc(100vh - var(--header-height) - 120px);
+.video-showcase {
+  position: relative;
+  width: 100%;
+  min-height: calc(100vh - var(--header-height));
+  background-color: var(--bg-page);
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   justify-content: center;
+  padding: 28px 0 36px;
 }
 
-.orbit360-stage {
+.video-showcase-inner {
   position: relative;
   width: 100%;
-  height: 540px;
-  perspective: 1400px;
-  transform-style: preserve-3d;
+  min-height: 580px;
   display: flex;
   align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  cursor: grab;
-  touch-action: pan-y;
-  user-select: none;
-  outline: none;
 }
 
-.orbit360-stage:active {
-  cursor: grabbing;
+/* =========================================================
+   MODE 1: DETAIL VIEW (00:01 & 00:11 in reference video)
+   ========================================================= */
+.detail-mode-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.85fr);
+  gap: 56px;
+  align-items: center;
+  animation: fadeInSoft 0.42s var(--ease-editorial);
 }
 
-/* Subtle 3D circular floor ring */
-.orbit360-floor-ring {
-  position: absolute;
-  width: 820px;
-  height: 820px;
-  border-radius: 50%;
-  border: 1px dashed rgba(13, 13, 13, 0.12);
-  transform: translateY(72px) rotateX(78deg);
-  pointer-events: none;
+.detail-left {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 500px;
 }
 
-.orbit360-floor-ring-inner {
-  position: absolute;
-  width: 580px;
-  height: 580px;
-  border-radius: 50%;
-  border: 1px solid rgba(13, 13, 13, 0.05);
-  transform: translateY(72px) rotateX(78deg);
-  pointer-events: none;
-}
-
-.orbit360-track {
+.detail-hero-stage {
   position: relative;
-  width: 100%;
-  height: 100%;
-  transform-style: preserve-3d;
+  flex: 1;
   display: flex;
   align-items: center;
   justify-content: center;
+  min-height: 390px;
+  cursor: ns-resize;
 }
 
-/* Shoe Node in 360° Orbit */
-.orbit360-item {
-  position: absolute;
-  width: 340px;
-  height: 240px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px 24px;
-  border-radius: var(--radius-md);
-  border: 1px solid transparent;
-  background: transparent;
-  cursor: pointer;
-  will-change: transform, opacity, filter;
-  transition: border-color 0.25s ease;
-}
-
-.orbit360-item.is-active {
-  border-color: rgba(13, 13, 13, 0.08);
-}
-
-.orbit360-item.is-selected {
-  border-color: var(--border-strong);
-  box-shadow: 0 0 0 1px var(--border-strong);
-}
-
-.orbit360-item:hover .orbit360-img {
-  transform: scale(1.06);
-}
-
-.orbit360-img {
-  width: 100%;
-  height: 100%;
+.detail-hero-img {
+  width: 96%;
+  max-width: 680px;
+  max-height: 460px;
   object-fit: contain;
-  pointer-events: none;
-  transition: transform 0.35s var(--ease-editorial);
+  transition: transform 0.45s var(--ease-editorial), filter 0.35s ease,
+    opacity 0.35s ease;
+  animation: heroEnter 0.48s var(--ease-editorial);
 }
 
-.orbit360-shadow {
+.detail-hero-shadow {
   position: absolute;
-  bottom: 14px;
-  width: 66%;
-  height: 18px;
+  bottom: 34px;
+  width: 54%;
+  height: 22px;
   border-radius: 50%;
   background: radial-gradient(
     ellipse at center,
     rgba(0, 0, 0, 0.14) 0%,
-    rgba(0, 0, 0, 0) 72%
+    rgba(0, 0, 0, 0) 74%
   );
-  filter: blur(5px);
+  filter: blur(7px);
   pointer-events: none;
 }
 
-/* Minimal Showcase Bottom Bar: Active Shoe Name + Minimal Controls */
-.orbit360-footer {
+.detail-bottom-bar {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 18px;
-  margin-top: 8px;
-  text-align: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding-top: 12px;
 }
 
-.orbit360-active-name {
+.detail-thumbs {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.detail-thumb-btn {
+  width: 64px;
+  height: 50px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-light);
+  background-color: transparent;
+  padding: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color 0.2s ease, transform 0.2s ease;
+}
+
+.detail-thumb-btn:hover {
+  border-color: var(--border-medium);
+  transform: translateY(-1px);
+}
+
+.detail-thumb-btn.active {
+  border-color: var(--border-strong);
+  box-shadow: 0 0 0 1px var(--border-strong);
+}
+
+.detail-thumb-btn img {
+  width: 90%;
+  height: 90%;
+  object-fit: contain;
+}
+
+.detail-nav-group {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.detail-counter {
   font-family: var(--font-display);
-  font-size: clamp(1.75rem, 3.4vw, 2.85rem);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
+.detail-counter-muted {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.circle-arrow-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-light);
+  background-color: var(--bg-surface);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+.circle-arrow-btn:hover {
+  background-color: var(--bg-inverse);
+  color: var(--text-inverse);
+  border-color: var(--bg-inverse);
+}
+
+.detail-right {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.detail-title {
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 3.5vw, 3.1rem);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.02;
+  text-transform: uppercase;
+}
+
+.detail-price-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-top: 8px;
+}
+
+.detail-price {
+  font-size: 1.25rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.detail-browse-link {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  transition: color 0.2s ease;
+}
+
+.detail-browse-link:hover {
+  color: var(--text-primary);
+}
+
+.detail-size-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.detail-size-pill {
+  height: 44px;
+  border-radius: var(--radius-sm);
+  background-color: #eeeeea;
+  border: 1px solid transparent;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--text-primary);
+  transition: all 0.2s ease;
+}
+
+.detail-size-pill:hover {
+  border-color: var(--border-strong);
+}
+
+.detail-size-pill.selected {
+  background-color: var(--bg-inverse);
+  color: var(--text-inverse);
+}
+
+.detail-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.detail-bag-btn {
+  flex: 1;
+  height: 50px;
+  border-radius: var(--radius-pill);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: none;
+}
+
+.detail-bag-btn.unselected {
+  background-color: #d9d9d5;
+  border-color: #d9d9d5;
+  color: #555552;
+}
+
+.detail-wish-btn {
+  width: 50px;
+  height: 50px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-light);
+  background-color: var(--bg-surface);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.detail-wish-btn.active,
+.detail-wish-btn:hover {
+  border-color: var(--border-strong);
+}
+
+/* =========================================================
+   MODE 2: DIAGONAL 3D ORBIT SCROLL MODE (00:05–00:10)
+   ========================================================= */
+.orbit-mode-wrap {
+  position: relative;
+  width: 100%;
+  height: 580px;
+  perspective: 1400px;
+  transform-style: preserve-3d;
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+  outline: none;
+  animation: fadeInSoft 0.35s var(--ease-editorial);
+}
+
+.orbit-mode-wrap:active {
+  cursor: grabbing;
+}
+
+/* Top-Left Info Overlay (LUKA 5 / $149.00 / Shoe details ->) */
+.orbit-topleft-info {
+  position: absolute;
+  top: 24px;
+  left: 0;
+  z-index: 160;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.orbit-topleft-counter {
+  font-family: var(--font-display);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--text-muted);
+}
+
+.orbit-topleft-name {
+  font-family: var(--font-display);
+  font-size: clamp(1.9rem, 3.2vw, 2.75rem);
   font-weight: 800;
   letter-spacing: -0.02em;
   text-transform: uppercase;
   line-height: 1.05;
 }
 
-.orbit360-controls {
-  display: flex;
-  align-items: center;
-  gap: 18px;
+.orbit-topleft-price {
+  font-size: 1rem;
+  font-weight: 500;
+  color: var(--text-secondary);
 }
 
-.orbit360-arrow-btn {
-  width: 44px;
-  height: 44px;
-  border-radius: var(--radius-pill);
-  background-color: var(--bg-surface);
-  border: 1px solid var(--border-light);
+.orbit-topleft-link {
+  margin-top: 4px;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  box-shadow: var(--shadow-subtle);
-  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
-}
-
-.orbit360-arrow-btn:hover {
-  background-color: var(--bg-inverse);
-  color: var(--text-inverse);
-  border-color: var(--bg-inverse);
-}
-
-.orbit360-counter {
-  font-family: var(--font-display);
-  font-size: 0.875rem;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  min-width: 72px;
-}
-
-.orbit360-counter-muted {
-  color: var(--text-muted);
-  font-weight: 500;
-}
-
-.orbit360-hint {
+  gap: 6px;
   font-size: 0.75rem;
+  font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--text-muted);
+  color: var(--text-primary);
 }
 
-@media (max-width: 900px) {
-  .orbit360-stage {
-    height: 440px;
+/* Diagonal 3D Arc Track */
+.orbit-diagonal-track {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.orbit-shoe-card {
+  position: absolute;
+  width: 440px;
+  height: 310px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  will-change: transform, opacity, filter;
+  transition: filter 0.2s ease;
+}
+
+.orbit-shoe-card:hover img {
+  transform: scale(1.06);
+}
+
+.orbit-shoe-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  transition: transform 0.3s var(--ease-editorial);
+}
+
+/* Bottom-Center Ruler / Scrubber (00:05–00:10 in video) */
+.orbit-scrubber-bar {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  z-index: 160;
+  background-color: rgba(255, 255, 255, 0.85);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-pill);
+  padding: 6px 14px;
+  backdrop-filter: blur(8px);
+}
+
+.orbit-ruler {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+}
+
+.orbit-tick {
+  width: 1.5px;
+  height: 10px;
+  background-color: rgba(13, 13, 13, 0.22);
+  border-radius: 2px;
+  transition: height 0.2s ease, background-color 0.2s ease;
+}
+
+.orbit-tick.active {
+  height: 18px;
+  width: 2.5px;
+  background-color: var(--text-primary);
+}
+
+@keyframes fadeInSoft {
+  from {
+    opacity: 0;
+    transform: scale(0.985);
   }
-  .orbit360-item {
-    width: 260px;
-    height: 185px;
+  to {
+    opacity: 1;
+    transform: scale(1);
   }
-  .orbit360-floor-ring {
-    width: 560px;
-    height: 560px;
+}
+
+@keyframes heroEnter {
+  from {
+    opacity: 0;
+    filter: blur(8px);
+    transform: scale(0.92) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0px);
+    transform: scale(1) translateY(0);
+  }
+}
+
+@media (max-width: 960px) {
+  .detail-mode-grid {
+    grid-template-columns: 1fr;
+    gap: 32px;
+  }
+  .detail-left {
+    min-height: auto;
+  }
+  .detail-hero-stage {
+    min-height: 290px;
+  }
+  .orbit-mode-wrap {
+    height: 500px;
+  }
+  .orbit-shoe-card {
+    width: 300px;
+    height: 215px;
   }
 }
 
 @media (max-width: 600px) {
-  .orbit360-stage {
-    height: 360px;
+  .detail-bottom-bar {
+    flex-direction: column;
+    align-items: flex-start;
   }
-  .orbit360-item {
-    width: 195px;
-    height: 145px;
-    padding: 10px 12px;
+  .orbit-mode-wrap {
+    height: 440px;
   }
-  .orbit360-floor-ring {
-    width: 380px;
-    height: 380px;
+  .orbit-shoe-card {
+    width: 230px;
+    height: 165px;
   }
 }
