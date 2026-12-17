@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
   Check,
@@ -20,15 +20,15 @@ function normalizeAngle(deg) {
 }
 
 export default function Circular360Carousel({ products = [] }) {
+  const navigate = useNavigate();
   const { addToCart } = useCart();
   const { isWishlisted, toggleWishlist } = useWishlist();
 
   const total = products.length;
   const stepAngle = total > 0 ? 360 / total : 51.42857;
 
-  // 'detail' = single hero sneaker + size grid (00:01 & 00:11 in video)
-  // 'orbit'  = diagonal 3D scroll arc across all 7 shoes (00:05–00:10 in video)
-  const [mode, setMode] = useState('detail');
+  // Open directly in 3D Diagonal Orbit Carousel mode on Home page
+  const [mode, setMode] = useState('orbit');
   const [activeIndex, setActiveIndex] = useState(0);
   const [activeThumb, setActiveThumb] = useState('');
   const [selectedSize, setSelectedSize] = useState(null);
@@ -128,8 +128,10 @@ export default function Circular360Carousel({ products = [] }) {
 
   const selectShoeFromOrbit = (index) => {
     if (wasDraggingRef.current) return;
-    setActiveIndex(index);
-    setMode('detail');
+    const targetProduct = products[index];
+    if (targetProduct) {
+      navigate(`/product/${targetProduct.id}`);
+    }
   };
 
   const stepDetail = (dir) => {
@@ -154,7 +156,7 @@ export default function Circular360Carousel({ products = [] }) {
     if (currentX === null) return;
     const delta = currentX - dragStartXRef.current;
     dragDeltaRef.current += Math.abs(delta);
-    if (dragDeltaRef.current > 6) {
+    if (dragDeltaRef.current > 18) {
       wasDraggingRef.current = true;
     }
     targetAngleRef.current += delta * 0.42;
@@ -204,7 +206,9 @@ export default function Circular360Carousel({ products = [] }) {
             <div className="detail-left">
               <div
                 className="detail-hero-stage"
-                title="Scroll to browse all 7 sneakers in 3D"
+                onClick={() => navigate(`/product/${activeProduct.id}`)}
+                title="Click to open full product page · Scroll to browse 3D orbit"
+                style={{ cursor: 'pointer' }}
               >
                 <div className="detail-hero-shadow" aria-hidden="true" />
                 <img
@@ -421,11 +425,8 @@ export default function Circular360Carousel({ products = [] }) {
               }
             }}
           >
-            {/* Top-Left Product Summary */}
+            {/* Top-Left Product Summary (no counter number above name) */}
             <div className="orbit-topleft-info">
-              <span className="orbit-topleft-counter">
-                {formatNum(activeIndex + 1)} / {formatNum(total)}
-              </span>
               <h1 className="orbit-topleft-name">{activeProduct.name}</h1>
               <span className="orbit-topleft-price">
                 ${activeProduct.price.toFixed(2)}
@@ -433,7 +434,7 @@ export default function Circular360Carousel({ products = [] }) {
               <button
                 type="button"
                 className="orbit-topleft-link"
-                onClick={() => setMode('detail')}
+                onClick={() => navigate(`/product/${activeProduct.id}`)}
               >
                 Shoe details <ArrowRight size={14} />
               </button>
@@ -454,7 +455,7 @@ export default function Circular360Carousel({ products = [] }) {
                 const rotateY = -thetaDeg * 0.25;
 
                 const depth = (Math.cos(thetaRad) + 1) / 2;
-                const scale = 0.5 + 0.78 * Math.pow(depth, 1.35);
+                const scale = 0.56 + 0.82 * Math.pow(depth, 1.35);
                 const opacity =
                   Math.abs(thetaDeg) > 135
                     ? 0

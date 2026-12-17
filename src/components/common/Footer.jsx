@@ -6,8 +6,17 @@ export default function Footer() {
       <div className="container">
         <div className="footer-grid">
           <div>
-            <Link to="/" className="brand-logo">
-              SHOESZON
+            <Link
+              to="/"
+              className="brand-logo"
+              aria-label="SHOESZON Home"
+              style={{ display: 'inline-flex', alignItems: 'center' }}
+            >
+              <img
+                src="/images/logo.svg"
+                alt="SHOESZON"
+                style={{ height: '30px', width: 'auto', objectFit: 'contain' }}
+              />
             </Link>
             <p className="footer-brand-desc">
               Architectural footwear curated for minimalist form, technical

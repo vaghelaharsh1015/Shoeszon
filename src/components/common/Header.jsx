@@ -16,8 +16,18 @@ export default function Header() {
   return (
     <header className="site-header">
       <div className="container header-inner">
-        <Link to="/" className="brand-logo" onClick={closeMobile}>
-          SHOESZON
+        <Link
+          to="/"
+          className="brand-logo"
+          onClick={closeMobile}
+          aria-label="SHOESZON Home"
+          style={{ display: 'inline-flex', alignItems: 'center' }}
+        >
+          <img
+            src="/images/logo.svg"
+            alt="SHOESZON"
+            style={{ height: '34px', width: 'auto', objectFit: 'contain' }}
+          />
         </Link>
 
         <nav className="header-nav" aria-label="Primary Navigation">

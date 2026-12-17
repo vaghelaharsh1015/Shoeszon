@@ -338,8 +338,8 @@
 
 .orbit-shoe-card {
   position: absolute;
-  width: 440px;
-  height: 310px;
+  width: 520px;
+  height: 365px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -439,8 +439,8 @@
     height: 500px;
   }
   .orbit-shoe-card {
-    width: 300px;
-    height: 215px;
+    width: 340px;
+    height: 245px;
   }
 }
 
@@ -453,7 +453,7 @@
     height: 440px;
   }
   .orbit-shoe-card {
-    width: 230px;
-    height: 165px;
+    width: 260px;
+    height: 185px;
   }
 }
