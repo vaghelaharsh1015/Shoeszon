@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowUpRight, Heart } from 'lucide-react';
+import { Heart } from 'lucide-react';
 import { useWishlist } from '../../context/WishlistContext';
+import { formatPrice } from '../../utils/formatPrice';
 
 export default function ProductCard({ product }) {
   const { isWishlisted, toggleWishlist } = useWishlist();
@@ -69,7 +70,7 @@ export default function ProductCard({ product }) {
         </p>
 
         <div className="product-card-bottom">
-          <span className="product-card-price">${product.price}</span>
+          <span className="product-card-price">{formatPrice(product.price)}</span>
           <Link
             to={`/product/${product.id}`}
             style={{
@@ -82,7 +83,7 @@ export default function ProductCard({ product }) {
               textTransform: 'uppercase',
             }}
           >
-            View <ArrowUpRight size={14} />
+            View →
           </Link>
         </div>
       </div>

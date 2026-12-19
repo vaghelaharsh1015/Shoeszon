@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { ShoppingBag, Trash2 } from 'lucide-react';
 import { useWishlist } from '../context/WishlistContext';
 import { useCart } from '../context/CartContext';
+import { formatPrice } from '../utils/formatPrice';
 import EmptyState from '../components/common/EmptyState';
 
 export default function WishlistPage() {
@@ -66,7 +67,7 @@ export default function WishlistPage() {
               <div className="product-card-body">
                 <div className="product-card-meta">
                   <span>{product.brand}</span>
-                  <span>${product.price}</span>
+                  <span>{formatPrice(product.price)}</span>
                 </div>
                 <Link
                   to={`/product/${product.id}`}

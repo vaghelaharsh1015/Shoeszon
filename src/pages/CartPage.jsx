@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { Minus, Plus, Trash2 } from 'lucide-react';
 import { useCart } from '../context/CartContext';
+import { formatPrice } from '../utils/formatPrice';
 import EmptyState from '../components/common/EmptyState';
 
 export default function CartPage() {
@@ -130,6 +131,7 @@ export default function CartPage() {
                     </span>
                     <button
                       type="button"
+                      disabled={item.quantity >= (item.stockCount ?? 99)}
                       onClick={() =>
                         updateQuantity(item.productId, item.size, item.quantity + 1)
                       }
@@ -150,7 +152,7 @@ export default function CartPage() {
                   }}
                 >
                   <span style={{ fontWeight: 600, fontSize: '1rem' }}>
-                    ${item.price * item.quantity}
+                    {formatPrice(item.price * item.quantity)}
                   </span>
                   <button
                     type="button"
@@ -197,7 +199,7 @@ export default function CartPage() {
               }}
             >
               <span>Subtotal</span>
-              <span>${subtotal}</span>
+              <span>{formatPrice(subtotal)}</span>
             </div>
 
             <div
@@ -209,7 +211,9 @@ export default function CartPage() {
               }}
             >
               <span>Express Shipping</span>
-              <span>{shipping === 0 ? 'Complimentary' : `$${shipping}`}</span>
+              <span>
+                {shipping === 0 ? 'Complimentary' : formatPrice(shipping)}
+              </span>
             </div>
 
             <div
@@ -223,7 +227,7 @@ export default function CartPage() {
               }}
             >
               <span>Total</span>
-              <span>${total}</span>
+              <span>{formatPrice(total)}</span>
             </div>
 
             <Link to="/checkout" className="btn btn-primary btn-full">

@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 export default function LoginPage() {
-  const { login, loading, error, clearError } = useAuth();
+  const { login, loading, error, clearError, isDemoMode } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const redirectTo = location.state?.from?.pathname || '/shop';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
 
@@ -12,7 +14,7 @@ export default function LoginPage() {
     e.preventDefault();
     try {
       await login({ email, password });
-      navigate('/shop');
+      navigate(redirectTo, { replace: true });
     } catch {
       // Handled by AuthContext error state
     }
@@ -40,11 +42,27 @@ export default function LoginPage() {
           style={{
             fontSize: '0.875rem',
             color: 'var(--text-secondary)',
-            marginBottom: '28px',
+            marginBottom: isDemoMode ? '14px' : '28px',
           }}
         >
           Access your saved silhouettes and order history.
         </p>
+
+        {isDemoMode && (
+          <p
+            style={{
+              fontSize: '0.75rem',
+              color: 'var(--text-muted)',
+              padding: '8px 12px',
+              backgroundColor: 'var(--bg-stage)',
+              borderRadius: 'var(--radius-sm)',
+              marginBottom: '20px',
+            }}
+          >
+            Demo Mode: Accounts are stored locally in your browser. Please sign
+            up first if you have not created a demo account yet.
+          </p>
+        )}
 
         {error && (
           <div

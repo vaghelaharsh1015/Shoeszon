@@ -1,18 +1,28 @@
+import { DEMO_PRODUCTS } from '../data/products';
 import { apiConfig, apiRequest } from './apiClient';
 
 const WISHLIST_STORAGE_KEY = 'shoeszon_wishlist';
 
-function readLocalWishlist() {
+function normalizeToIds(rawList) {
+  if (!Array.isArray(rawList)) return [];
+  const validIds = new Set(DEMO_PRODUCTS.map((p) => p.id));
+  const ids = rawList
+    .map((entry) => (typeof entry === 'string' ? entry : entry?.id))
+    .filter((id) => id && validIds.has(id));
+  return [...new Set(ids)];
+}
+
+function readLocalWishlistIds() {
   try {
     const raw = localStorage.getItem(WISHLIST_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : [];
+    return raw ? normalizeToIds(JSON.parse(raw)) : [];
   } catch {
     return [];
   }
 }
 
-function writeLocalWishlist(items) {
-  localStorage.setItem(WISHLIST_STORAGE_KEY, JSON.stringify(items));
+function writeLocalWishlistIds(ids) {
+  localStorage.setItem(WISHLIST_STORAGE_KEY, JSON.stringify(ids));
 }
 
 export const wishlistService = {
@@ -20,17 +30,26 @@ export const wishlistService = {
     if (!apiConfig.useMock) {
       return apiRequest('/wishlist');
     }
-    return readLocalWishlist();
+    return readLocalWishlistIds();
   },
 
-  async saveWishlist(items) {
+  async saveWishlist(productIds) {
+    const normalized = normalizeToIds(productIds);
     if (!apiConfig.useMock) {
       return apiRequest('/wishlist', {
         method: 'PUT',
-        body: JSON.stringify({ items }),
+        body: JSON.stringify({ items: normalized }),
       });
     }
-    writeLocalWishlist(items);
-    return items;
+    writeLocalWishlistIds(normalized);
+    return normalized;
+  },
+
+  async clearWishlist() {
+    if (!apiConfig.useMock) {
+      return apiRequest('/wishlist', { method: 'DELETE' });
+    }
+    writeLocalWishlistIds([]);
+    return [];
   },
 };

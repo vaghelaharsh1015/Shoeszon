@@ -1,11 +1,13 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { DEMO_PRODUCTS } from '../data/products';
 import { wishlistService } from '../services/wishlistService';
 import { logActivity } from '../utils/activityLogger';
 
 const WishlistContext = createContext(null);
 
 export function WishlistProvider({ children }) {
-  const [items, setItems] = useState([]);
+  // Store product IDs as source of truth so product data never goes stale
+  const [wishlistIds, setWishlistIds] = useState([]);
   const [isLoaded, setIsLoaded] = useState(false);
 
   useEffect(() => {
@@ -14,11 +16,22 @@ export function WishlistProvider({ children }) {
       .getWishlist()
       .then((loaded) => {
         if (active) {
-          setItems(Array.isArray(loaded) ? loaded : []);
+          const ids = Array.isArray(loaded)
+            ? loaded.map((entry) =>
+                typeof entry === 'string' ? entry : entry?.id
+              )
+            : [];
+          setWishlistIds([...new Set(ids.filter(Boolean))]);
           setIsLoaded(true);
         }
       })
-      .catch(() => {
+      .catch((err) => {
+        logActivity(
+          'WISHLIST',
+          'Failed to load wishlist',
+          { reason: err.message },
+          'error'
+        );
         if (active) setIsLoaded(true);
       });
     return () => {
@@ -28,31 +41,60 @@ export function WishlistProvider({ children }) {
 
   useEffect(() => {
     if (!isLoaded) return;
-    wishlistService.saveWishlist(items).catch(() => {});
-  }, [items, isLoaded]);
+    wishlistService.saveWishlist(wishlistIds).catch((err) => {
+      logActivity(
+        'WISHLIST',
+        'Failed to save wishlist',
+        { reason: err.message },
+        'error'
+      );
+    });
+  }, [wishlistIds, isLoaded]);
 
-  const isWishlisted = (productId) =>
-    items.some((item) => item.id === productId);
+  useEffect(() => {
+    const handleLogout = () => {
+      setWishlistIds([]);
+      wishlistService.clearWishlist().catch((err) => {
+        logActivity(
+          'WISHLIST',
+          'Failed to clear wishlist on logout',
+          { reason: err.message },
+          'warn'
+        );
+      });
+    };
+    window.addEventListener('shoeszon:logout', handleLogout);
+    return () => window.removeEventListener('shoeszon:logout', handleLogout);
+  }, []);
+
+  const items = useMemo(
+    () =>
+      wishlistIds
+        .map((id) => DEMO_PRODUCTS.find((p) => p.id === id))
+        .filter(Boolean),
+    [wishlistIds]
+  );
+
+  const isWishlisted = (productId) => wishlistIds.includes(productId);
 
   const toggleWishlist = (product) => {
-    if (!product) return;
-    const exists = items.some((item) => item.id === product.id);
+    if (!product?.id) return;
+    const exists = wishlistIds.includes(product.id);
     logActivity(
       'WISHLIST',
       exists ? 'Removed from wishlist' : 'Added to wishlist',
       { productId: product.id, name: product.name }
     );
-    setItems((prev) => {
-      if (prev.some((item) => item.id === product.id)) {
-        return prev.filter((item) => item.id !== product.id);
-      }
-      return [...prev, product];
-    });
+    setWishlistIds((prev) =>
+      prev.includes(product.id)
+        ? prev.filter((id) => id !== product.id)
+        : [...prev, product.id]
+    );
   };
 
   const removeFromWishlist = (productId) => {
     logActivity('WISHLIST', 'Removed from wishlist', { productId });
-    setItems((prev) => prev.filter((item) => item.id !== productId));
+    setWishlistIds((prev) => prev.filter((id) => id !== productId));
   };
 
   return (

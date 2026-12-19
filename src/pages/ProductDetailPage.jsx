@@ -1,16 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Check, Heart, ShoppingBag } from 'lucide-react';
 import { productService } from '../services/productService';
 import { useCart } from '../context/CartContext';
 import { useWishlist } from '../context/WishlistContext';
+import { formatPrice } from '../utils/formatPrice';
+import { logActivity } from '../utils/activityLogger';
 import VerticalMiniCarousel from '../components/carousel/VerticalMiniCarousel';
 import SizeGrid from '../components/product/SizeGrid';
 import ProductDetailsAccordion from '../components/product/ProductDetailsAccordion';
 import ProductCard from '../components/common/ProductCard';
 import Loader from '../components/common/Loader';
 import EmptyState from '../components/common/EmptyState';
-import { logActivity } from '../utils/activityLogger';
 
 export default function ProductDetailPage() {
   const { id } = useParams();
@@ -18,31 +19,53 @@ export default function ProductDetailPage() {
 
   const [product, setProduct] = useState(null);
   const [allProducts, setAllProducts] = useState([]);
-  const [related, setRelated] = useState([]);
   const [activeImg, setActiveImg] = useState('');
+  const [imgError, setImgError] = useState(false);
   const [selectedSize, setSelectedSize] = useState(null);
   const [loading, setLoading] = useState(true);
   const [added, setAdded] = useState(false);
 
+  const addedTimerRef = useRef(null);
   const { addToCart } = useCart();
   const { isWishlisted, toggleWishlist } = useWishlist();
 
+  // Fetch the full catalog once for the mini 3D carousel & related products
+  useEffect(() => {
+    let active = true;
+    productService
+      .getAllProducts()
+      .then((all) => {
+        if (active) setAllProducts(all);
+      })
+      .catch((err) => {
+        logActivity(
+          'PRODUCT',
+          'Failed to load product catalog',
+          { reason: err.message },
+          'error'
+        );
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Load/resolve the active product when route id changes
   useEffect(() => {
     let active = true;
     setLoading(true);
     setAdded(false);
+    setImgError(false);
 
-    Promise.all([
-      productService.getProductById(id),
-      productService.getAllProducts(),
-    ])
-      .then(([found, all]) => {
+    productService
+      .getProductById(id)
+      .then((found) => {
         if (!active) return;
         setProduct(found);
         setActiveImg(found.mainImage);
-        setAllProducts(all);
-        setSelectedSize(found.sizes[Math.floor(found.sizes.length / 2)]);
-        setRelated(all.filter((p) => p.id !== found.id).slice(0, 3));
+        setSelectedSize(
+          found.sizes[Math.floor(found.sizes.length / 2)] || found.sizes[0]
+        );
         setLoading(false);
       })
       .catch(() => {
@@ -56,6 +79,12 @@ export default function ProductDetailPage() {
       active = false;
     };
   }, [id]);
+
+  useEffect(() => {
+    return () => {
+      if (addedTimerRef.current) clearTimeout(addedTimerRef.current);
+    };
+  }, []);
 
   if (loading) return <Loader label="Loading sneaker..." />;
 
@@ -73,15 +102,19 @@ export default function ProductDetailPage() {
   }
 
   const wishlisted = isWishlisted(product.id);
+  const isOutOfStock =
+    product.stockCount <= 0 || product.stockStatus === 'Out of Stock';
   const gallery = product.thumbnails?.length
     ? product.thumbnails
     : [product.mainImage];
+  const related = allProducts.filter((p) => p.id !== product.id).slice(0, 3);
 
   const handleAdd = () => {
-    if (!selectedSize) return;
+    if (!selectedSize || isOutOfStock) return;
     addToCart(product, selectedSize, 1);
     setAdded(true);
-    setTimeout(() => setAdded(false), 1800);
+    if (addedTimerRef.current) clearTimeout(addedTimerRef.current);
+    addedTimerRef.current = setTimeout(() => setAdded(false), 1800);
   };
 
   return (
@@ -133,7 +166,14 @@ export default function ProductDetailPage() {
             }}
           />
 
-          <div style={{ flex: '1 1 280px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <div
+            style={{
+              flex: '1 1 280px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '12px',
+            }}
+          >
             <div
               style={{
                 backgroundColor: 'var(--bg-stage)',
@@ -146,45 +186,73 @@ export default function ProductDetailPage() {
                 justifyContent: 'center',
               }}
             >
-              <img
-                key={activeImg || product.id}
-                src={activeImg || product.mainImage}
-                alt={`${product.brand} ${product.name}`}
-                className="sneaker-cutout"
-                style={{ width: '90%', maxHeight: '360px', objectFit: 'contain' }}
-              />
+              {imgError ? (
+                <span
+                  style={{ fontSize: '0.875rem', color: 'var(--text-muted)' }}
+                >
+                  Image unavailable
+                </span>
+              ) : (
+                <img
+                  key={activeImg || product.id}
+                  src={activeImg || product.mainImage}
+                  alt={`${product.brand} ${product.name}`}
+                  className="sneaker-cutout"
+                  style={{
+                    width: '90%',
+                    maxHeight: '360px',
+                    objectFit: 'contain',
+                  }}
+                  onError={() => setImgError(true)}
+                />
+              )}
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px' }}>
-              {gallery.map((img, i) => (
-                <button
-                  key={`${img}-${i}`}
-                  type="button"
-                  onClick={() => setActiveImg(img)}
-                  style={{
-                    aspectRatio: '1.35 / 1',
-                    backgroundColor: 'var(--bg-surface)',
-                    border: `1px solid ${
-                      (activeImg || product.mainImage) === img
-                        ? 'var(--border-strong)'
-                        : 'var(--border-light)'
-                    }`,
-                    borderRadius: 'var(--radius-sm)',
-                    padding: '10px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <img
-                    src={img}
-                    alt={`${product.name} angle ${i + 1}`}
-                    className="sneaker-cutout"
-                    style={{ width: '85%', height: '85%', objectFit: 'contain' }}
-                  />
-                </button>
-              ))}
-            </div>
+            {gallery.length > 1 && (
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(3, 1fr)',
+                  gap: '10px',
+                }}
+              >
+                {gallery.map((img, i) => (
+                  <button
+                    key={`${img}-${i}`}
+                    type="button"
+                    onClick={() => {
+                      setImgError(false);
+                      setActiveImg(img);
+                    }}
+                    style={{
+                      aspectRatio: '1.35 / 1',
+                      backgroundColor: 'var(--bg-surface)',
+                      border: `1px solid ${
+                        (activeImg || product.mainImage) === img
+                          ? 'var(--border-strong)'
+                          : 'var(--border-light)'
+                      }`,
+                      borderRadius: 'var(--radius-sm)',
+                      padding: '10px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <img
+                      src={img}
+                      alt={`${product.name} angle ${i + 1}`}
+                      className="sneaker-cutout"
+                      style={{
+                        width: '85%',
+                        height: '85%',
+                        objectFit: 'contain',
+                      }}
+                    />
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
@@ -232,7 +300,7 @@ export default function ProductDetailPage() {
               }}
             >
               <span style={{ fontSize: '1.5rem', fontWeight: 600 }}>
-                ${product.price}
+                {formatPrice(product.price)}
               </span>
               <span
                 style={{ fontSize: '0.875rem', color: 'var(--text-secondary)' }}
@@ -270,15 +338,19 @@ export default function ProductDetailPage() {
               type="button"
               className="btn btn-primary"
               style={{ flex: 1, height: '54px' }}
+              disabled={isOutOfStock || !selectedSize}
               onClick={handleAdd}
             >
-              {added ? (
+              {isOutOfStock ? (
+                'Out of Stock'
+              ) : added ? (
                 <>
                   <Check size={17} /> Added to Bag
                 </>
               ) : (
                 <>
-                  <ShoppingBag size={17} /> Add to Cart — ${product.price}
+                  <ShoppingBag size={17} /> Add to Bag —{' '}
+                  {formatPrice(product.price)}
                 </>
               )}
             </button>
@@ -342,18 +414,20 @@ export default function ProductDetailPage() {
       </div>
 
       {/* Related Sneakers */}
-      <section style={{ marginTop: '72px' }}>
-        <div className="page-header" style={{ marginBottom: '28px' }}>
-          <h2 className="page-title" style={{ fontSize: '1.5rem' }}>
-            You May Also Like
-          </h2>
-        </div>
-        <div className="products-grid">
-          {related.map((item) => (
-            <ProductCard key={item.id} product={item} />
-          ))}
-        </div>
-      </section>
+      {related.length > 0 && (
+        <section style={{ marginTop: '72px' }}>
+          <div className="page-header" style={{ marginBottom: '28px' }}>
+            <h2 className="page-title" style={{ fontSize: '1.5rem' }}>
+              You May Also Like
+            </h2>
+          </div>
+          <div className="products-grid">
+            {related.map((item) => (
+              <ProductCard key={item.id} product={item} />
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

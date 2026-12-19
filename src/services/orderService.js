@@ -3,6 +3,13 @@ import { apiConfig, apiRequest, simulateNetworkDelay } from './apiClient';
 const ORDERS_STORAGE_KEY = 'shoeszon_orders';
 
 export const orderService = {
+  /**
+   * Submits an order.
+   * IMPORTANT FOR BACKEND INTEGRATION:
+   * Never trust client-supplied prices, shipping, or totals in production.
+   * The Express/MongoDB server MUST look up each product's authoritative price,
+   * verify stockCount, and recompute subtotal, shipping, and total server-side.
+   */
   async createOrder(orderPayload) {
     if (!apiConfig.useMock) {
       return apiRequest('/orders', {
@@ -13,9 +20,10 @@ export const orderService = {
 
     await simulateNetworkDelay(350);
     const order = {
-      id: `ORD-${Math.floor(100000 + Math.random() * 900000)}`,
+      id: `DEMO-${Math.floor(100000 + Math.random() * 900000)}`,
       createdAt: new Date().toISOString(),
-      status: 'Confirmed',
+      status: 'Simulated (Demo Order)',
+      isDemoOrder: true,
       ...orderPayload,
     };
 

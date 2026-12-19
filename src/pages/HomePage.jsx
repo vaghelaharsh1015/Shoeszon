@@ -30,12 +30,15 @@ export default function HomePage() {
   }, []);
 
   if (loading) {
-    return <Loader label="Loading 360° Showcase..." />;
+    return <Loader label="Loading 3D Showcase..." />;
   }
 
   if (error) {
     return (
-      <div className="container" style={{ padding: '64px 0', textAlign: 'center' }}>
+      <div
+        className="container"
+        style={{ padding: '64px 0', textAlign: 'center' }}
+      >
         <p>{error}</p>
       </div>
     );

@@ -1,521 +1,529 @@
-import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowRight,
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  Heart,
-} from 'lucide-react';
-import { useCart } from '../../context/CartContext';
-import { useWishlist } from '../../context/WishlistContext';
-import ProductDetailsAccordion from '../product/ProductDetailsAccordion';
+  computeOrbitStep,
+  normalizeAngle,
+  prefersReducedMotion,
+} from '../../utils/orbitMath';
+import { formatPriceExact } from '../../utils/formatPrice';
 import { logActivity } from '../../utils/activityLogger';
+import ShowcaseDetail from './ShowcaseDetail';
 import './Circular360Carousel.css';
 
-function normalizeAngle(deg) {
-  let a = deg % 360;
-  if (a > 180) a -= 360;
-  if (a < -180) a += 360;
-  return a;
+const DRAG_THRESHOLD_PX = 6;
+
+/**
+ * Shared math function for both the 3D shoes and the curved SVG guide line.
+ * Maps continuous slot offset [-3.5, +3.5] onto a diagonal 3D arc:
+ * lower-left (offset < 0) -> active upper-center (offset = 0) -> upper-right (offset > 0).
+ */
+function getArcPoint(offset, width, height, isMobile) {
+  const t = offset / 3.2;
+  const x = t * (width * (isMobile ? 0.36 : 0.4));
+  const y =
+    -t * (height * (isMobile ? 0.15 : 0.22)) +
+    t * t * (height * 0.055) +
+    (isMobile ? height * 0.06 : -height * 0.02);
+  const z = -Math.abs(offset) * (width * 0.08);
+  return { x, y, z, t };
 }
 
 export default function Circular360Carousel({ products = [] }) {
-  const navigate = useNavigate();
-  const { addToCart } = useCart();
-  const { isWishlisted, toggleWishlist } = useWishlist();
-
   const total = products.length;
-  const stepAngle = total > 0 ? 360 / total : 51.42857;
+  const stepAngle = computeOrbitStep(total);
 
-  // Open directly in 3D Diagonal Orbit Carousel mode on Home page
-  const [mode, setMode] = useState('orbit');
-  const [activeIndex, setActiveIndex] = useState(0);
-  const [activeThumb, setActiveThumb] = useState('');
-  const [selectedSize, setSelectedSize] = useState(null);
-  const [addedFeedback, setAddedFeedback] = useState(false);
-
+  // Single source of truth: float position (displayAngle), settled activeIndex, mode, selectedSize
   const [displayAngle, setDisplayAngle] = useState(0);
-  const [viewportWidth, setViewportWidth] = useState(
-    typeof window !== 'undefined' ? window.innerWidth : 1280
-  );
+  const [mode, setMode] = useState('orbit'); // 'orbit' | 'detail'
+  const [selectedSize, setSelectedSize] = useState(null);
+  const [stageSize, setStageSize] = useState({ width: 1280, height: 700 });
+  const [velocityBlur, setVelocityBlur] = useState(0);
+  const [imgErrors, setImgErrors] = useState({});
 
-  const containerRef = useRef(null);
+  const stageRef = useRef(null);
+  const scrubberRef = useRef(null);
   const targetAngleRef = useRef(0);
   const currentAngleRef = useRef(0);
-  const dragStartXRef = useRef(null);
-  const dragDeltaRef = useRef(0);
-  const wasDraggingRef = useRef(false);
-  const feedbackTimerRef = useRef(null);
+  const rafIdRef = useRef(null);
+  const snapTimerRef = useRef(null);
+  const lastSettledIdxRef = useRef(0);
 
+  // Stage pointer drag refs
+  const stagePointerIdRef = useRef(null);
+  const stageStartXRef = useRef(0);
+  const stageTotalDragRef = useRef(0);
+  const stageWasDraggingRef = useRef(false);
+
+  // Scrubber pointer drag refs
+  const scrubPointerIdRef = useRef(null);
+
+  const activeIndex = total
+    ? ((Math.round(displayAngle / stepAngle) % total) + total) % total
+    : 0;
   const activeProduct = products[activeIndex];
 
+  // Measure real stage dimensions via ResizeObserver
   useEffect(() => {
-    const onResize = () => setViewportWidth(window.innerWidth);
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
+    const el = stageRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver((entries) => {
+      const rect = entries[0]?.contentRect;
+      if (rect && rect.width > 0 && rect.height > 0) {
+        setStageSize({ width: rect.width, height: rect.height });
+      }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
   }, []);
 
-  useEffect(() => {
-    if (!activeProduct) return;
-    setActiveThumb(activeProduct.mainImage);
-    setSelectedSize(null);
-    setAddedFeedback(false);
-  }, [activeIndex, activeProduct]);
+  // Motion loop: runs rAF only while moving, stops & logs once settled
+  const startMotion = useCallback(() => {
+    if (!total) return;
 
-  // Smooth orbital interpolation when in 'orbit' mode
-  useEffect(() => {
-    if (mode !== 'orbit' || !total) return;
-    let frameId;
+    if (prefersReducedMotion()) {
+      currentAngleRef.current = targetAngleRef.current;
+      setDisplayAngle(currentAngleRef.current);
+      setVelocityBlur(0);
+      const settledIdx =
+        ((Math.round(currentAngleRef.current / stepAngle) % total) + total) %
+        total;
+      if (settledIdx !== lastSettledIdxRef.current && products[settledIdx]) {
+        lastSettledIdxRef.current = settledIdx;
+        setSelectedSize(null);
+        logActivity('CAROUSEL', 'Active shoe changed', {
+          index: settledIdx + 1,
+          productId: products[settledIdx].id,
+          name: products[settledIdx].name,
+        });
+      }
+      return;
+    }
+
+    if (rafIdRef.current !== null) return;
 
     const tick = () => {
       const diff = targetAngleRef.current - currentAngleRef.current;
-      if (Math.abs(diff) > 0.01) {
-        currentAngleRef.current += diff * 0.13;
+      if (Math.abs(diff) <= 0.05) {
+        currentAngleRef.current = targetAngleRef.current;
         setDisplayAngle(currentAngleRef.current);
+        setVelocityBlur(0);
+        rafIdRef.current = null;
 
-        const idx =
+        const settledIdx =
           ((Math.round(currentAngleRef.current / stepAngle) % total) + total) %
           total;
-        setActiveIndex(idx);
+        if (settledIdx !== lastSettledIdxRef.current && products[settledIdx]) {
+          lastSettledIdxRef.current = settledIdx;
+          // Reset selectedSize ONLY when settled product changes
+          setSelectedSize(null);
+          logActivity('CAROUSEL', 'Active shoe changed', {
+            index: settledIdx + 1,
+            productId: products[settledIdx].id,
+            name: products[settledIdx].name,
+          });
+        }
+        return;
       }
-      frameId = requestAnimationFrame(tick);
+
+      currentAngleRef.current += diff * 0.14;
+      setDisplayAngle(currentAngleRef.current);
+      setVelocityBlur(Math.min(2, Math.abs(diff) * 0.025));
+      rafIdRef.current = requestAnimationFrame(tick);
     };
 
-    frameId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frameId);
-  }, [mode, stepAngle, total]);
+    rafIdRef.current = requestAnimationFrame(tick);
+  }, [products, stepAngle, total]);
 
-  // Mouse wheel switches from 'detail' -> 'orbit' and rotates through the diagonal 3D arc
+  const scheduleSnap = useCallback(
+    (delayMs = 140) => {
+      if (snapTimerRef.current) clearTimeout(snapTimerRef.current);
+      snapTimerRef.current = setTimeout(() => {
+        targetAngleRef.current =
+          Math.round(targetAngleRef.current / stepAngle) * stepAngle;
+        startMotion();
+      }, delayMs);
+    },
+    [startMotion, stepAngle]
+  );
+
   useEffect(() => {
-    const el = containerRef.current;
+    return () => {
+      if (rafIdRef.current !== null) cancelAnimationFrame(rafIdRef.current);
+      if (snapTimerRef.current) clearTimeout(snapTimerRef.current);
+    };
+  }, []);
+
+  // Mouse wheel over the stage in orbit mode (preventDefault only when consumed)
+  useEffect(() => {
+    const el = stageRef.current;
     if (!el || !total) return;
 
     const handleWheel = (e) => {
-      const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-      if (Math.abs(delta) < 4) return;
+      if (mode !== 'orbit') return;
+      const delta =
+        Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      if (Math.abs(delta) < 1) return;
       e.preventDefault();
-
-      if (mode === 'detail') {
-        const startAngle = activeIndex * stepAngle;
-        targetAngleRef.current = startAngle - delta * 0.25;
-        currentAngleRef.current = startAngle;
-        setDisplayAngle(startAngle);
-        setMode('orbit');
-      } else {
-        targetAngleRef.current -= delta * 0.3;
-      }
+      targetAngleRef.current += delta * 0.28;
+      startMotion();
+      scheduleSnap(140);
     };
 
     el.addEventListener('wheel', handleWheel, { passive: false });
     return () => el.removeEventListener('wheel', handleWheel);
-  }, [mode, activeIndex, stepAngle, total]);
+  }, [mode, scheduleSnap, startMotion, total]);
 
-  // Log when active shoe in the 3D orbit changes
+  const stepBy = useCallback(
+    (dir) => {
+      const snapped =
+        Math.round(targetAngleRef.current / stepAngle) * stepAngle;
+      targetAngleRef.current = snapped + dir * stepAngle;
+      startMotion();
+    },
+    [startMotion, stepAngle]
+  );
+
+  // Global Escape / Arrow keys in detail mode
   useEffect(() => {
-    if (!activeProduct) return;
-    logActivity('CAROUSEL', 'Active shoe changed', {
-      index: activeIndex + 1,
-      productId: activeProduct.id,
-      name: activeProduct.name,
-      mode,
-    });
-  }, [activeIndex, activeProduct, mode]);
+    if (mode !== 'detail') return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setMode('orbit');
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        stepBy(1);
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        stepBy(-1);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mode, stepBy]);
+
+  const isMobile = stageSize.width < 768;
+
+  // Build SVG guide path from the exact same getArcPoint function
+  const guidePathD = useMemo(() => {
+    const cx = stageSize.width / 2;
+    const cy = stageSize.height / 2;
+    const points = [];
+    for (let s = -3.3; s <= 3.31; s += 0.15) {
+      const pt = getArcPoint(s, stageSize.width, stageSize.height, isMobile);
+      points.push(`${(cx + pt.x).toFixed(1)},${(cy + pt.y).toFixed(1)}`);
+    }
+    return `M ${points.join(' L ')}`;
+  }, [isMobile, stageSize.height, stageSize.width]);
 
   if (!total || !activeProduct) return null;
 
-  const enterOrbitMode = () => {
-    const startAngle = activeIndex * stepAngle;
-    targetAngleRef.current = startAngle;
-    currentAngleRef.current = startAngle;
-    setDisplayAngle(startAngle);
-    setMode('orbit');
-    logActivity('CAROUSEL', 'Switched to 3D orbit mode', {
-      productId: activeProduct.id,
-      name: activeProduct.name,
-    });
+  const rotateToIndex = (index) => {
+    const currentMod = ((currentAngleRef.current % 360) + 360) % 360;
+    const targetMod = (index * stepAngle) % 360;
+    const shortestDelta = normalizeAngle(targetMod - currentMod);
+    targetAngleRef.current = currentAngleRef.current + shortestDelta;
+    startMotion();
   };
 
-  const selectShoeFromOrbit = (index) => {
-    if (wasDraggingRef.current) return;
-    const targetProduct = products[index];
-    if (targetProduct) {
-      logActivity('CAROUSEL', 'Clicked shoe in 3D orbit', {
-        productId: targetProduct.id,
-        name: targetProduct.name,
-      });
-      navigate(`/product/${targetProduct.id}`);
+  const handleShoeClick = (index) => {
+    if (stageWasDraggingRef.current) return;
+    if (index === activeIndex) {
+      setMode('detail');
+    } else {
+      rotateToIndex(index);
     }
   };
 
-  const stepDetail = (dir) => {
-    const nextIdx = (activeIndex + dir + total) % total;
-    setActiveIndex(nextIdx);
+  // Unified Pointer Events on Orbit Stage
+  const handleStagePointerDown = (e) => {
+    if (mode !== 'orbit') return;
+    if (e.button !== undefined && e.button !== 0) return;
+    stagePointerIdRef.current = e.pointerId;
+    stageStartXRef.current = e.clientX;
+    stageTotalDragRef.current = 0;
+    stageWasDraggingRef.current = false;
   };
 
-  const stepOrbit = (dir) => {
-    const snapped = Math.round(targetAngleRef.current / stepAngle) * stepAngle;
-    targetAngleRef.current = snapped + dir * stepAngle;
-  };
-
-  const handlePointerDown = (e) => {
-    dragStartXRef.current = e.clientX ?? e.touches?.[0]?.clientX ?? null;
-    dragDeltaRef.current = 0;
-    wasDraggingRef.current = false;
-  };
-
-  const handlePointerMove = (e) => {
-    if (dragStartXRef.current === null || mode !== 'orbit') return;
-    const currentX = e.clientX ?? e.touches?.[0]?.clientX ?? null;
-    if (currentX === null) return;
-    const delta = currentX - dragStartXRef.current;
-    dragDeltaRef.current += Math.abs(delta);
-    if (dragDeltaRef.current > 18) {
-      wasDraggingRef.current = true;
+  const handleStagePointerMove = (e) => {
+    if (stagePointerIdRef.current !== e.pointerId) return;
+    const delta = e.clientX - stageStartXRef.current;
+    stageTotalDragRef.current += Math.abs(delta);
+    if (stageTotalDragRef.current > DRAG_THRESHOLD_PX) {
+      stageWasDraggingRef.current = true;
+      if (
+        stageRef.current &&
+        !stageRef.current.hasPointerCapture(e.pointerId)
+      ) {
+        stageRef.current.setPointerCapture(e.pointerId);
+      }
     }
-    targetAngleRef.current += delta * 0.42;
-    dragStartXRef.current = currentX;
+    if (stageWasDraggingRef.current) {
+      targetAngleRef.current -= delta * 0.36;
+      startMotion();
+    }
+    stageStartXRef.current = e.clientX;
   };
 
-  const handlePointerUp = () => {
-    dragStartXRef.current = null;
+  const handleStagePointerEnd = (e) => {
+    if (stagePointerIdRef.current !== e.pointerId) return;
+    if (stageRef.current?.hasPointerCapture(e.pointerId)) {
+      stageRef.current.releasePointerCapture(e.pointerId);
+    }
+    stagePointerIdRef.current = null;
+    if (stageWasDraggingRef.current) {
+      scheduleSnap(60);
+    }
     setTimeout(() => {
-      wasDraggingRef.current = false;
-    }, 60);
+      stageWasDraggingRef.current = false;
+    }, 40);
   };
 
-  const handleAddToBag = () => {
-    if (!selectedSize) return;
-    addToCart(activeProduct, selectedSize, 1);
-    setAddedFeedback(true);
-    if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
-    feedbackTimerRef.current = setTimeout(() => setAddedFeedback(false), 1800);
+  // Unified Pointer Events on Bottom Scrubber Ruler
+  const updateFromScrubberClientX = (clientX) => {
+    const track = scrubberRef.current;
+    if (!track) return;
+    const rect = track.getBoundingClientRect();
+    const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+    targetAngleRef.current = ratio * (total - 1) * stepAngle;
+    startMotion();
+  };
+
+  const handleScrubberPointerDown = (e) => {
+    e.stopPropagation();
+    scrubPointerIdRef.current = e.pointerId;
+    scrubberRef.current?.setPointerCapture(e.pointerId);
+    updateFromScrubberClientX(e.clientX);
+  };
+
+  const handleScrubberPointerMove = (e) => {
+    if (scrubPointerIdRef.current !== e.pointerId) return;
+    e.stopPropagation();
+    updateFromScrubberClientX(e.clientX);
+  };
+
+  const handleScrubberPointerEnd = (e) => {
+    if (scrubPointerIdRef.current !== e.pointerId) return;
+    e.stopPropagation();
+    if (scrubberRef.current?.hasPointerCapture(e.pointerId)) {
+      scrubberRef.current.releasePointerCapture(e.pointerId);
+    }
+    scrubPointerIdRef.current = null;
+    scheduleSnap(60);
+  };
+
+  const handleStageKeyDown = (e) => {
+    if (mode !== 'orbit') return;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      stepBy(1);
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      stepBy(-1);
+    } else if (
+      (e.key === 'Enter' || e.key === ' ') &&
+      e.target === stageRef.current
+    ) {
+      e.preventDefault();
+      setMode('detail');
+    }
   };
 
   const formatNum = (n) => String(n).padStart(2, '0');
-  const wishlisted = isWishlisted(activeProduct.id);
-  const gallery = activeProduct.thumbnails?.length
-    ? activeProduct.thumbnails
-    : [activeProduct.mainImage];
-
-  // Diagonal 3D arc geometry matching the video (bottom-left -> center hero -> top-right)
-  const isMobile = viewportWidth <= 600;
-  const isTablet = viewportWidth <= 960 && !isMobile;
-  const spanX = isMobile ? 250 : isTablet ? 360 : 540;
-  const spanY = isMobile ? 160 : isTablet ? 210 : 250;
-  const spanZ = isMobile ? 220 : isTablet ? 320 : 420;
+  const scrubberProgress =
+    total > 1
+      ? (((displayAngle / stepAngle) % total) + total) % total / (total - 1)
+      : 0;
 
   return (
     <section
-      ref={containerRef}
-      className="video-showcase"
-      aria-label="3D Sneaker Showcase"
+      ref={stageRef}
+      className="sc-stage-shell"
+      aria-label="SHOESZON 3D Sneaker Showcase"
     >
-      <div className="container video-showcase-inner">
-        {mode === 'detail' ? (
-          /* =================================================
-             DETAIL MODE (00:01 & 00:11 in reference video)
-             ================================================= */
-          <div className="detail-mode-grid">
-            <div className="detail-left">
-              <div
-                className="detail-hero-stage"
-                onClick={() => {
-                  logActivity('CAROUSEL', 'Clicked hero shoe image', {
-                    productId: activeProduct.id,
-                    name: activeProduct.name,
-                  });
-                  navigate(`/product/${activeProduct.id}`);
-                }}
-                title="Click to open full product page · Scroll to browse 3D orbit"
-                style={{ cursor: 'pointer' }}
-              >
-                <div className="detail-hero-shadow" aria-hidden="true" />
-                <img
-                  key={`${activeProduct.id}-${activeThumb}`}
-                  src={activeThumb || activeProduct.mainImage}
-                  alt={`${activeProduct.brand} ${activeProduct.name}`}
-                  className="detail-hero-img sneaker-cutout"
-                />
-              </div>
-
-              <div className="detail-bottom-bar">
-                <div className="detail-thumbs" role="tablist" aria-label="Angles">
-                  {gallery.map((img, i) => (
-                    <button
-                      key={`${img}-${i}`}
-                      type="button"
-                      role="tab"
-                      aria-selected={(activeThumb || activeProduct.mainImage) === img}
-                      className={`detail-thumb-btn ${
-                        (activeThumb || activeProduct.mainImage) === img
-                          ? 'active'
-                          : ''
-                      }`}
-                      onClick={() => setActiveThumb(img)}
-                    >
-                      <img
-                        src={img}
-                        alt={`${activeProduct.name} view ${i + 1}`}
-                        className="sneaker-cutout"
-                      />
-                    </button>
-                  ))}
-                </div>
-
-                <div className="detail-nav-group">
-                  <button
-                    type="button"
-                    className="circle-arrow-btn"
-                    onClick={() => stepDetail(-1)}
-                    aria-label="Previous sneaker"
-                  >
-                    <ChevronLeft size={17} />
-                  </button>
-                  <div className="detail-counter">
-                    <span>{formatNum(activeIndex + 1)}</span>
-                    <span className="detail-counter-muted">
-                      {' '}
-                      / {formatNum(total)}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    className="circle-arrow-btn"
-                    onClick={() => stepDetail(1)}
-                    aria-label="Next sneaker"
-                  >
-                    <ChevronRight size={17} />
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <div className="detail-right">
-              <div>
-                <h1 className="detail-title">{activeProduct.name}</h1>
-                <div className="detail-price-row">
-                  <span className="detail-price">
-                    ${activeProduct.price.toFixed(2)}
-                  </span>
-                  <button
-                    type="button"
-                    className="detail-browse-link"
-                    onClick={enterOrbitMode}
-                  >
-                    Scroll / 3D Orbit
-                  </button>
-                </div>
-              </div>
-
-              <div
-                className="detail-size-grid"
-                role="radiogroup"
-                aria-label="Select size"
-              >
-                {activeProduct.sizes.map((size) => {
-                  const isSelected = selectedSize === size;
-                  return (
-                    <button
-                      key={size}
-                      type="button"
-                      role="radio"
-                      aria-checked={isSelected}
-                      className={`detail-size-pill ${
-                        isSelected ? 'selected' : ''
-                      }`}
-                      onClick={() => setSelectedSize(size)}
-                    >
-                      {size}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="detail-actions-row">
-                <button
-                  type="button"
-                  className={`btn btn-primary detail-bag-btn ${
-                    selectedSize ? '' : 'unselected'
-                  }`}
-                  disabled={!selectedSize}
-                  onClick={handleAddToBag}
-                >
-                  {addedFeedback ? (
-                    <>
-                      <Check size={16} /> Added to bag
-                    </>
-                  ) : selectedSize ? (
-                    'Add to bag'
-                  ) : (
-                    'Select a size'
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  className={`detail-wish-btn ${wishlisted ? 'active' : ''}`}
-                  onClick={() => toggleWishlist(activeProduct)}
-                  aria-label={
-                    wishlisted ? 'Remove from wishlist' : 'Add to wishlist'
-                  }
-                >
-                  <Heart
-                    size={18}
-                    strokeWidth={1.75}
-                    fill={wishlisted ? '#0d0d0d' : 'none'}
-                  />
-                </button>
-              </div>
-
-              {addedFeedback && (
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '10px 14px',
-                    border: '1px solid var(--border-light)',
-                    borderRadius: 'var(--radius-sm)',
-                    backgroundColor: 'var(--bg-surface)',
-                    fontSize: '0.8125rem',
-                  }}
-                >
-                  <span>
-                    {activeProduct.name} (EU {selectedSize}) added to bag.
-                  </span>
-                  <Link
-                    to="/cart"
-                    style={{
-                      fontWeight: 600,
-                      textDecoration: 'underline',
-                      textUnderlineOffset: '3px',
-                    }}
-                  >
-                    View Bag
-                  </Link>
-                </div>
-              )}
-
-              <ProductDetailsAccordion product={activeProduct} />
-
-              <Link
-                to={`/product/${activeProduct.id}`}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  fontSize: '0.75rem',
-                  fontWeight: 600,
-                  letterSpacing: '0.08em',
-                  textTransform: 'uppercase',
-                  color: 'var(--text-secondary)',
-                }}
-              >
-                Open full product page <ArrowRight size={14} />
-              </Link>
-            </div>
-          </div>
-        ) : (
-          /* =================================================
-             ORBIT MODE: Diagonal 3D Scroll Arc (00:05–00:10)
-             ================================================= */
-          <div
-            className="orbit-mode-wrap"
-            tabIndex={0}
-            role="region"
-            aria-label="Diagonal 3D sneaker carousel"
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerUp}
-            onPointerCancel={handlePointerUp}
-            onTouchStart={handlePointerDown}
-            onTouchMove={handlePointerMove}
-            onTouchEnd={handlePointerUp}
-            onKeyDown={(e) => {
-              if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
-                e.preventDefault();
-                stepOrbit(1);
-              } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
-                e.preventDefault();
-                stepOrbit(-1);
-              } else if (e.key === 'Enter') {
-                e.preventDefault();
-                setMode('detail');
-              }
+      {/* MODE 1: ORBIT */}
+      <div
+        className={`sc-orbit-layer ${mode === 'detail' ? 'is-hidden' : ''}`}
+        tabIndex={mode === 'orbit' ? 0 : -1}
+        role="region"
+        aria-roledescription="3D circular carousel"
+        aria-label="Sneaker orbit showcase. Use arrow keys or scroll to rotate."
+        onPointerDown={handleStagePointerDown}
+        onPointerMove={handleStagePointerMove}
+        onPointerUp={handleStagePointerEnd}
+        onPointerCancel={handleStagePointerEnd}
+        onKeyDown={handleStageKeyDown}
+      >
+        {/* Top-Left: Counter, Large Heading, Price, View details link */}
+        <div key={activeProduct.id} className="sc-orbit-topleft">
+          <span className="sc-orbit-counter">
+            {formatNum(activeIndex + 1)} / {formatNum(total)}
+          </span>
+          <h1 className="sc-orbit-heading">{activeProduct.name}</h1>
+          <span className="sc-orbit-price">
+            {formatPriceExact(activeProduct.price)}
+          </span>
+          <button
+            type="button"
+            className="sc-orbit-details-link"
+            onClick={(e) => {
+              e.stopPropagation();
+              setMode('detail');
             }}
           >
-            {/* Top-Left Product Summary (no counter number above name) */}
-            <div className="orbit-topleft-info">
-              <h1 className="orbit-topleft-name">{activeProduct.name}</h1>
-              <span className="orbit-topleft-price">
-                ${activeProduct.price.toFixed(2)}
-              </span>
+            View details →
+          </button>
+        </div>
+
+        {/* Faint Curved Guide Line matching exact shoe positions */}
+        <svg className="sc-orbit-guide-svg" aria-hidden="true">
+          <path d={guidePathD} className="sc-orbit-guide-path" />
+        </svg>
+
+        {/* 7 Shoes on Continuous Diagonal 3D Path */}
+        <div className="sc-orbit-track">
+          {products.map((product, index) => {
+            const thetaDeg = normalizeAngle(index * stepAngle - displayAngle);
+            const offset = thetaDeg / stepAngle; // [-3.5, +3.5]
+            const { x, y, z, t } = getArcPoint(
+              offset,
+              stageSize.width,
+              stageSize.height,
+              isMobile
+            );
+
+            const dist = Math.abs(offset);
+            const scale = Math.max(0.36, 1 - dist * 0.175);
+            const opacity = Math.max(0.34, 1 - dist * 0.19);
+            const zIndex = Math.round(100 - dist * 20);
+            const rotateY = t * 18;
+            const rotateZ = t * -5;
+            const blurPx =
+              prefersReducedMotion() || velocityBlur === 0 ? 0 : velocityBlur;
+
+            return (
               <button
+                key={product.id}
                 type="button"
-                className="orbit-topleft-link"
-                onClick={() => navigate(`/product/${activeProduct.id}`)}
+                className="sc-orbit-shoe"
+                style={{
+                  transform: `translate3d(${x.toFixed(1)}px, ${y.toFixed(
+                    1
+                  )}px, ${z.toFixed(1)}px) rotateY(${rotateY.toFixed(
+                    1
+                  )}deg) rotateZ(${rotateZ.toFixed(1)}deg) scale(${scale.toFixed(
+                    3
+                  )})`,
+                  opacity: opacity.toFixed(3),
+                  filter: blurPx > 0 ? `blur(${blurPx.toFixed(2)}px)` : 'none',
+                  zIndex,
+                }}
+                onClick={() => handleShoeClick(index)}
+                aria-label={
+                  index === activeIndex
+                    ? `Open details for ${product.name}`
+                    : `Rotate to ${product.name}`
+                }
               >
-                Shoe details <ArrowRight size={14} />
-              </button>
-            </div>
-
-            {/* Diagonal 3D Curved Shoe Stream */}
-            <div className="orbit-diagonal-track">
-              {products.map((product, index) => {
-                const thetaDeg = normalizeAngle(
-                  index * stepAngle - displayAngle
-                );
-                const thetaRad = (thetaDeg * Math.PI) / 180;
-
-                // Reversed diagonal path: top-right <-> center hero <-> bottom-left
-                const x = -Math.sin(thetaRad) * spanX;
-                const y = Math.sin(thetaRad) * spanY + (1 - Math.cos(thetaRad)) * 45;
-                const z = (Math.cos(thetaRad) - 1) * spanZ;
-                const rotateY = -thetaDeg * 0.25;
-
-                const depth = (Math.cos(thetaRad) + 1) / 2;
-                const scale = 0.56 + 0.82 * Math.pow(depth, 1.35);
-                const opacity =
-                  Math.abs(thetaDeg) > 135
-                    ? 0
-                    : 0.28 + 0.72 * Math.pow(depth, 1.25);
-                const blurPx = (1 - depth) * 1.4;
-                const zIndex = Math.round(depth * 100);
-
-                return (
-                  <button
-                    key={product.id}
-                    type="button"
-                    className="orbit-shoe-card"
-                    style={{
-                      transform: `translate3d(${x.toFixed(1)}px, ${y.toFixed(
-                        1
-                      )}px, ${z.toFixed(1)}px) rotateY(${rotateY.toFixed(
-                        1
-                      )}deg) scale(${scale.toFixed(3)})`,
-                      opacity: opacity.toFixed(3),
-                      filter: `blur(${blurPx.toFixed(2)}px)`,
-                      zIndex,
-                      pointerEvents:
-                        Math.abs(thetaDeg) > 135 ? 'none' : 'auto',
-                    }}
-                    onClick={() => selectShoeFromOrbit(index)}
-                    aria-label={`Select ${product.name}`}
+                <div className="sc-orbit-shadow" aria-hidden="true" />
+                {imgErrors[product.id] ? (
+                  <span
+                    style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}
                   >
-                    <img
-                      src={product.mainImage}
-                      alt={product.name}
-                      className="sneaker-cutout"
-                      draggable={false}
-                    />
-                  </button>
-                );
-              })}
+                    {product.name}
+                  </span>
+                ) : (
+                  <img
+                    src={product.mainImage}
+                    alt={product.name}
+                    className="sc-orbit-shoe-img sneaker-cutout"
+                    draggable={false}
+                    onError={() =>
+                      setImgErrors((prev) => ({ ...prev, [product.id]: true }))
+                    }
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Bottom-Center: Horizontal Ruler / Dial Scrubber */}
+        <div className="sc-scrubber-wrap">
+          <div className="sc-scrubber-row">
+            <span className="sc-scrubber-edge">01</span>
+            <div
+              ref={scrubberRef}
+              className="sc-scrubber-track"
+              role="slider"
+              tabIndex={0}
+              aria-label="Drag the wheel to rotate sneakers"
+              aria-valuemin={1}
+              aria-valuemax={total}
+              aria-valuenow={activeIndex + 1}
+              onPointerDown={handleScrubberPointerDown}
+              onPointerMove={handleScrubberPointerMove}
+              onPointerUp={handleScrubberPointerEnd}
+              onPointerCancel={handleScrubberPointerEnd}
+            >
+              {Array.from({ length: 19 }).map((_, idx) => (
+                <span
+                  key={idx}
+                  className={`sc-scrubber-tick ${
+                    idx % 3 === 0 ? 'is-major' : ''
+                  }`}
+                />
+              ))}
+              <span
+                className="sc-scrubber-handle"
+                style={{
+                  left: `${Math.min(100, Math.max(0, scrubberProgress * 100))}%`,
+                }}
+              />
             </div>
+            <span className="sc-scrubber-edge">{formatNum(total)}</span>
           </div>
-        )}
+          <span className="sc-scrubber-caption">DRAG THE WHEEL</span>
+        </div>
+
+        {/* Bottom-Right: Faint Size Grid for Active Shoe */}
+        <div
+          className="sc-orbit-size-panel"
+          role="radiogroup"
+          aria-label="Quick size selection"
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          {activeProduct.sizes.map((size) => {
+            const isSelected = selectedSize === size;
+            return (
+              <button
+                key={size}
+                type="button"
+                role="radio"
+                aria-checked={isSelected}
+                className={`sc-orbit-size-btn ${isSelected ? 'selected' : ''}`}
+                onClick={() =>
+                  setSelectedSize((prev) => (prev === size ? null : size))
+                }
+              >
+                {size}
+              </button>
+            );
+          })}
+        </div>
       </div>
+
+      {/* MODE 2: DETAIL OVERLAY */}
+      {mode === 'detail' && (
+        <ShowcaseDetail
+          product={activeProduct}
+          activeIndex={activeIndex}
+          total={total}
+          selectedSize={selectedSize}
+          onSelectSize={setSelectedSize}
+          onPrev={() => stepBy(-1)}
+          onNext={() => stepBy(1)}
+          onClose={() => setMode('orbit')}
+        />
+      )}
     </section>
   );
 }

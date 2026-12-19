@@ -1,6 +1,28 @@
 const LOG_STORAGE_KEY = 'shoeszon_activity_logs';
 const MAX_STORED_LOGS = 150;
 
+const PII_KEYS = new Set([
+  'email',
+  'password',
+  'address',
+  'fullname',
+  'postalcode',
+  'city',
+  'country',
+  'token',
+  'shippingaddress',
+]);
+
+function sanitizeDetails(details) {
+  if (!details || typeof details !== 'object') return {};
+  const clean = {};
+  for (const [key, value] of Object.entries(details)) {
+    if (PII_KEYS.has(key.toLowerCase())) continue;
+    clean[key] = value;
+  }
+  return clean;
+}
+
 const LEVEL_STYLES = {
   error: { bg: '#dc2626', text: '#ffffff', labelColor: '#dc2626' },
   success: { bg: '#16a34a', text: '#ffffff', labelColor: '#16a34a' },
@@ -45,28 +67,33 @@ function resolveLogLevel(category, action, explicitLevel) {
 
 /**
  * Centralized color-coded activity logger for SHOESZON.
- * Logs to browser DevTools Console, localStorage, and Vite dev terminal.
+ * Strips PII (emails, passwords, addresses) before logging or persisting.
  */
 export function logActivity(category, action, details = {}, explicitLevel) {
   const timestamp = new Date().toISOString();
   const level = resolveLogLevel(category, action, explicitLevel);
-  const style = LEVEL_STYLES[level] || LEVEL_STYLES.info;
+  const safeDetails = sanitizeDetails(details);
 
   const entry = {
     timestamp,
     level,
     category,
     action,
-    details,
+    details: safeDetails,
   };
 
-  console.log(
-    `%c SHOESZON %c [${category}] %c${action}`,
-    `background:${style.bg};color:${style.text};padding:2px 6px;border-radius:3px;font-weight:700;`,
-    `color:${style.labelColor};font-weight:700;`,
-    'color:inherit;font-weight:600;',
-    details
-  );
+  if (import.meta.env.DEV) {
+    const style = LEVEL_STYLES[level] || LEVEL_STYLES.info;
+    console.log(
+      `%c SHOESZON %c [${category}] %c${action}`,
+      `background:${style.bg};color:${style.text};padding:2px 6px;border-radius:3px;font-weight:700;`,
+      `color:${style.labelColor};font-weight:700;`,
+      'color:inherit;font-weight:600;',
+      safeDetails
+    );
+  } else if (level === 'error' || level === 'warn') {
+    console.warn(`[SHOESZON][${category}] ${action}`, safeDetails);
+  }
 
   try {
     const existing = JSON.parse(localStorage.getItem(LOG_STORAGE_KEY) || '[]');
@@ -97,5 +124,9 @@ export function getActivityLogs() {
 }
 
 export function clearActivityLogs() {
-  localStorage.removeItem(LOG_STORAGE_KEY);
+  try {
+    localStorage.removeItem(LOG_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
 }

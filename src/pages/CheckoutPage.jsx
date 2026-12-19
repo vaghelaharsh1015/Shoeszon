@@ -4,8 +4,11 @@ import { CheckCircle2 } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { orderService } from '../services/orderService';
-import EmptyState from '../components/common/EmptyState';
+import { formatPrice } from '../utils/formatPrice';
 import { logActivity } from '../utils/activityLogger';
+import EmptyState from '../components/common/EmptyState';
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function CheckoutPage() {
   const { items, subtotal, shipping, total, clearCart } = useCart();
@@ -42,6 +45,23 @@ export default function CheckoutPage() {
             strokeWidth={1.5}
             style={{ margin: '0 auto 16px' }}
           />
+          {confirmedOrder.isDemoOrder && (
+            <span
+              style={{
+                display: 'inline-block',
+                marginBottom: '12px',
+                padding: '4px 10px',
+                fontSize: '0.6875rem',
+                fontWeight: 700,
+                letterSpacing: '0.1em',
+                textTransform: 'uppercase',
+                border: '1px solid var(--border-medium)',
+                borderRadius: 'var(--radius-pill)',
+              }}
+            >
+              Demo / Simulated Order
+            </span>
+          )}
           <h1
             className="page-title"
             style={{ fontSize: '1.75rem', marginBottom: '10px' }}
@@ -55,8 +75,11 @@ export default function CheckoutPage() {
               marginBottom: '20px',
             }}
           >
-            Thank you, {confirmedOrder.shippingAddress.fullName}. Your order{' '}
-            <strong>{confirmedOrder.id}</strong> has been placed.
+            Thank you, {confirmedOrder.shippingAddress.fullName}. Reference{' '}
+            <strong>{confirmedOrder.id}</strong> has been recorded
+            {confirmedOrder.isDemoOrder
+              ? ' (simulated checkout — no payment was processed).'
+              : '.'}
           </p>
           <div
             style={{
@@ -67,7 +90,7 @@ export default function CheckoutPage() {
               marginBottom: '28px',
             }}
           >
-            Total Charged: <strong>${confirmedOrder.total}</strong>
+            Order Total: <strong>{formatPrice(confirmedOrder.total)}</strong>
           </div>
           <Link to="/shop" className="btn btn-primary">
             Continue Exploring
@@ -90,8 +113,27 @@ export default function CheckoutPage() {
     );
   }
 
+  const validateForm = () => {
+    if (!form.fullName.trim()) return 'Full name is required.';
+    if (!EMAIL_REGEX.test(form.email.trim()))
+      return 'Please enter a valid email address.';
+    if (!form.address.trim()) return 'Street address is required.';
+    if (!form.city.trim()) return 'City is required.';
+    if (!form.postalCode.trim()) return 'Postal code is required.';
+    if (!form.country.trim()) return 'Country is required.';
+    return '';
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitting || items.length === 0) return;
+
+    const validationError = validateForm();
+    if (validationError) {
+      setError(validationError);
+      return;
+    }
+
     setSubmitting(true);
     setError('');
     try {
@@ -100,17 +142,41 @@ export default function CheckoutPage() {
         subtotal,
         shipping,
         total,
-        shippingAddress: form,
+        shippingAddress: {
+          fullName: form.fullName.trim(),
+          email: form.email.trim(),
+          address: form.address.trim(),
+          city: form.city.trim(),
+          postalCode: form.postalCode.trim(),
+          country: form.country.trim(),
+        },
       });
-      await clearCart();
+
       logActivity('ORDER', 'Order placed successfully', {
         orderId: order.id,
         total: order.total,
         itemCount: items.length,
       });
+
+      try {
+        await clearCart();
+      } catch (clearErr) {
+        logActivity(
+          'ORDER',
+          'Order created but cart clear failed',
+          { orderId: order.id, reason: clearErr.message },
+          'warn'
+        );
+      }
+
       setConfirmedOrder(order);
     } catch (err) {
-      logActivity('ORDER', 'Order placement failed', { error: err.message });
+      logActivity(
+        'ORDER',
+        'Order placement failed',
+        { reason: err.message },
+        'error'
+      );
       setError(err.message || 'Could not place order. Please try again.');
     } finally {
       setSubmitting(false);
@@ -136,6 +202,7 @@ export default function CheckoutPage() {
       >
         <form
           onSubmit={handleSubmit}
+          noValidate
           style={{
             backgroundColor: 'var(--bg-surface)',
             border: '1px solid var(--border-light)',
@@ -247,13 +314,28 @@ export default function CheckoutPage() {
             </div>
           </div>
 
+          <div className="form-group">
+            <label htmlFor="chk-country" className="form-label">
+              Country
+            </label>
+            <input
+              id="chk-country"
+              required
+              className="form-input"
+              value={form.country}
+              onChange={(e) => setForm({ ...form, country: e.target.value })}
+            />
+          </div>
+
           <button
             type="submit"
             className="btn btn-primary btn-full"
             disabled={submitting}
             style={{ marginTop: '8px' }}
           >
-            {submitting ? 'Placing Order...' : `Place Order — $${total}`}
+            {submitting
+              ? 'Placing Order...'
+              : `Place Demo Order — ${formatPrice(total)}`}
           </button>
         </form>
 
@@ -294,7 +376,7 @@ export default function CheckoutPage() {
                   {item.name} (EU {item.size}) × {item.quantity}
                 </span>
                 <span style={{ fontWeight: 600 }}>
-                  ${item.price * item.quantity}
+                  {formatPrice(item.price * item.quantity)}
                 </span>
               </div>
             ))}
@@ -312,11 +394,13 @@ export default function CheckoutPage() {
           >
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
               <span style={{ color: 'var(--text-secondary)' }}>Subtotal</span>
-              <span>${subtotal}</span>
+              <span>{formatPrice(subtotal)}</span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
               <span style={{ color: 'var(--text-secondary)' }}>Shipping</span>
-              <span>{shipping === 0 ? 'Complimentary' : `$${shipping}`}</span>
+              <span>
+                {shipping === 0 ? 'Complimentary' : formatPrice(shipping)}
+              </span>
             </div>
             <div
               style={{
@@ -329,7 +413,7 @@ export default function CheckoutPage() {
               }}
             >
               <span>Total</span>
-              <span>${total}</span>
+              <span>{formatPrice(total)}</span>
             </div>
           </div>
         </aside>

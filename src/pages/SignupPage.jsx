@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 export default function SignupPage() {
-  const { signup, loading, error, clearError } = useAuth();
+  const { signup, loading, error, clearError, isDemoMode } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const redirectTo = location.state?.from?.pathname || '/shop';
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -13,7 +15,7 @@ export default function SignupPage() {
     e.preventDefault();
     try {
       await signup({ name, email, password });
-      navigate('/shop');
+      navigate(redirectTo, { replace: true });
     } catch {
       // Handled by AuthContext error state
     }
@@ -41,11 +43,27 @@ export default function SignupPage() {
           style={{
             fontSize: '0.875rem',
             color: 'var(--text-secondary)',
-            marginBottom: '28px',
+            marginBottom: isDemoMode ? '14px' : '28px',
           }}
         >
           Join SHOESZON for early access to architectural drops.
         </p>
+
+        {isDemoMode && (
+          <p
+            style={{
+              fontSize: '0.75rem',
+              color: 'var(--text-muted)',
+              padding: '8px 12px',
+              backgroundColor: 'var(--bg-stage)',
+              borderRadius: 'var(--radius-sm)',
+              marginBottom: '20px',
+            }}
+          >
+            Demo Mode: Local browser session only (not connected to a live
+            server).
+          </p>
+        )}
 
         {error && (
           <div

@@ -13,11 +13,7 @@ export const DEMO_PRODUCTS = [
     stockCount: 18,
     sizes: [39, 40, 41, 42, 43, 44, 45],
     mainImage: '/images/sneakers/sneaker-01.png',
-    thumbnails: [
-      '/images/sneakers/sneaker-01.png',
-      '/images/sneakers/sneaker-04.png',
-      '/images/sneakers/sneaker-07.png',
-    ],
+    thumbnails: ['/images/sneakers/sneaker-01.png'],
     description:
       'Engineered with dual-density nitrogen-infused foam and a breathable ripstop monofilament upper. Designed for weightless forward propulsion and clean architectural lines.',
     details: {
@@ -41,11 +37,7 @@ export const DEMO_PRODUCTS = [
     stockCount: 12,
     sizes: [38, 39, 40, 41, 42, 43, 44],
     mainImage: '/images/sneakers/sneaker-02.png',
-    thumbnails: [
-      '/images/sneakers/sneaker-02.png',
-      '/images/sneakers/sneaker-06.png',
-      '/images/sneakers/sneaker-01.png',
-    ],
+    thumbnails: ['/images/sneakers/sneaker-02.png'],
     description:
       'Full-grain Italian calfskin paired with a tonal waxed-cotton lace system and a cupsole silhouette. Minimalist restraint executed in deep obsidian.',
     details: {
@@ -69,11 +61,7 @@ export const DEMO_PRODUCTS = [
     stockCount: 24,
     sizes: [39, 40, 41, 42, 43, 44, 45],
     mainImage: '/images/sneakers/sneaker-03.png',
-    thumbnails: [
-      '/images/sneakers/sneaker-03.png',
-      '/images/sneakers/sneaker-05.png',
-      '/images/sneakers/sneaker-01.png',
-    ],
+    thumbnails: ['/images/sneakers/sneaker-03.png'],
     description:
       'Layered nubuck panels over open-cell heritage mesh. A balanced silhouette bridging archival 1990s running proportions with modern neutral tones.',
     details: {
@@ -97,11 +85,7 @@ export const DEMO_PRODUCTS = [
     stockCount: 4,
     sizes: [40, 41, 42, 43, 44],
     mainImage: '/images/sneakers/sneaker-04.png',
-    thumbnails: [
-      '/images/sneakers/sneaker-04.png',
-      '/images/sneakers/sneaker-01.png',
-      '/images/sneakers/sneaker-07.png',
-    ],
+    thumbnails: ['/images/sneakers/sneaker-04.png'],
     description:
       'Sculpted aerodynamic chassis with metallic TPU heel stabilizer. Built for high-tempo urban movement with zero visual noise.',
     details: {
@@ -125,11 +109,7 @@ export const DEMO_PRODUCTS = [
     stockCount: 15,
     sizes: [39, 40, 41, 42, 43, 44, 45],
     mainImage: '/images/sneakers/sneaker-05.png',
-    thumbnails: [
-      '/images/sneakers/sneaker-05.png',
-      '/images/sneakers/sneaker-03.png',
-      '/images/sneakers/sneaker-02.png',
-    ],
+    thumbnails: ['/images/sneakers/sneaker-05.png'],
     description:
       'All-terrain capability refined for city streets. Water-repellent ballistic nylon meets a raw natural gum lug sole in muted earth tones.',
     details: {
@@ -153,11 +133,7 @@ export const DEMO_PRODUCTS = [
     stockCount: 9,
     sizes: [40, 41, 42, 43, 44, 45],
     mainImage: '/images/sneakers/sneaker-06.png',
-    thumbnails: [
-      '/images/sneakers/sneaker-06.png',
-      '/images/sneakers/sneaker-02.png',
-      '/images/sneakers/sneaker-04.png',
-    ],
+    thumbnails: ['/images/sneakers/sneaker-06.png'],
     description:
       'An architectural high-top silhouette featuring an extended padded collar, hidden lace shroud, and stark monochrome paneling.',
     details: {
@@ -181,11 +157,7 @@ export const DEMO_PRODUCTS = [
     stockCount: 21,
     sizes: [38, 39, 40, 41, 42, 43, 44],
     mainImage: '/images/sneakers/sneaker-07.png',
-    thumbnails: [
-      '/images/sneakers/sneaker-07.png',
-      '/images/sneakers/sneaker-01.png',
-      '/images/sneakers/sneaker-03.png',
-    ],
+    thumbnails: ['/images/sneakers/sneaker-07.png'],
     description:
       'Sock-like engineered knit construction that adapts to your foot contour. Featherweight comfort wrapped in a tonal stone palette.',
     details: {

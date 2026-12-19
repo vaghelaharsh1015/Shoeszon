@@ -1,4 +1,4 @@
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import { authService } from '../services/authService';
 import { logActivity } from '../utils/activityLogger';
 
@@ -9,16 +9,28 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      logActivity('AUTH', 'Session expired (401)', {}, 'warn');
+      setUser(null);
+      window.dispatchEvent(new CustomEvent('shoeszon:logout'));
+    };
+
+    window.addEventListener('shoeszon:unauthorized', handleUnauthorized);
+    return () =>
+      window.removeEventListener('shoeszon:unauthorized', handleUnauthorized);
+  }, []);
+
   const login = async (credentials) => {
     setLoading(true);
     setError('');
     try {
       const loggedInUser = await authService.login(credentials);
       setUser(loggedInUser);
-      logActivity('AUTH', 'User signed in', { email: loggedInUser.email });
+      logActivity('AUTH', 'User signed in', { userId: loggedInUser.id });
       return loggedInUser;
     } catch (err) {
-      logActivity('AUTH', 'Sign in failed', { error: err.message });
+      logActivity('AUTH', 'Sign in failed', { reason: err.message });
       setError(err.message || 'Unable to sign in');
       throw err;
     } finally {
@@ -32,10 +44,10 @@ export function AuthProvider({ children }) {
     try {
       const newUser = await authService.signup(payload);
       setUser(newUser);
-      logActivity('AUTH', 'Account created', { email: newUser.email });
+      logActivity('AUTH', 'Account created', { userId: newUser.id });
       return newUser;
     } catch (err) {
-      logActivity('AUTH', 'Signup failed', { error: err.message });
+      logActivity('AUTH', 'Signup failed', { reason: err.message });
       setError(err.message || 'Unable to create account');
       throw err;
     } finally {
@@ -44,9 +56,10 @@ export function AuthProvider({ children }) {
   };
 
   const logout = () => {
-    logActivity('AUTH', 'User signed out', { email: user?.email });
+    logActivity('AUTH', 'User signed out', { userId: user?.id });
     authService.logout();
     setUser(null);
+    window.dispatchEvent(new CustomEvent('shoeszon:logout'));
   };
 
   return (
@@ -54,6 +67,7 @@ export function AuthProvider({ children }) {
       value={{
         user,
         isAuthenticated: Boolean(user),
+        isDemoMode: authService.isDemoMode,
         loading,
         error,
         clearError: () => setError(''),
