@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { wishlistService } from '../services/wishlistService';
+import { logActivity } from '../utils/activityLogger';
 
 const WishlistContext = createContext(null);
 
@@ -35,9 +36,14 @@ export function WishlistProvider({ children }) {
 
   const toggleWishlist = (product) => {
     if (!product) return;
+    const exists = items.some((item) => item.id === product.id);
+    logActivity(
+      'WISHLIST',
+      exists ? 'Removed from wishlist' : 'Added to wishlist',
+      { productId: product.id, name: product.name }
+    );
     setItems((prev) => {
-      const exists = prev.some((item) => item.id === product.id);
-      if (exists) {
+      if (prev.some((item) => item.id === product.id)) {
         return prev.filter((item) => item.id !== product.id);
       }
       return [...prev, product];
@@ -45,6 +51,7 @@ export function WishlistProvider({ children }) {
   };
 
   const removeFromWishlist = (productId) => {
+    logActivity('WISHLIST', 'Removed from wishlist', { productId });
     setItems((prev) => prev.filter((item) => item.id !== productId));
   };
 

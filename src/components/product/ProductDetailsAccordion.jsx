@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
+import { logActivity } from '../../utils/activityLogger';
 
 export default function ProductDetailsAccordion({ product, defaultOpen = false }) {
   const [isOpen, setIsOpen] = useState(defaultOpen);
@@ -9,7 +10,14 @@ export default function ProductDetailsAccordion({ product, defaultOpen = false }
       <button
         type="button"
         className="accordion-trigger"
-        onClick={() => setIsOpen((prev) => !prev)}
+        onClick={() => {
+          const next = !isOpen;
+          logActivity('PRODUCT', next ? 'Expanded details' : 'Collapsed details', {
+            productId: product.id,
+            name: product.name,
+          });
+          setIsOpen(next);
+        }}
         aria-expanded={isOpen}
       >
         <span>Product Details</span>

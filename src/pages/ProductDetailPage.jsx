@@ -10,6 +10,7 @@ import ProductDetailsAccordion from '../components/product/ProductDetailsAccordi
 import ProductCard from '../components/common/ProductCard';
 import Loader from '../components/common/Loader';
 import EmptyState from '../components/common/EmptyState';
+import { logActivity } from '../utils/activityLogger';
 
 export default function ProductDetailPage() {
   const { id } = useParams();
@@ -123,7 +124,13 @@ export default function ProductDetailPage() {
           <VerticalMiniCarousel
             products={allProducts}
             activeProductId={product.id}
-            onSelectProduct={(shoe) => navigate(`/product/${shoe.id}`)}
+            onSelectProduct={(shoe) => {
+              logActivity('PRODUCT', 'Selected shoe from mini 3D carousel', {
+                productId: shoe.id,
+                name: shoe.name,
+              });
+              navigate(`/product/${shoe.id}`);
+            }}
           />
 
           <div style={{ flex: '1 1 280px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -248,7 +255,14 @@ export default function ProductDetailPage() {
           <SizeGrid
             sizes={product.sizes}
             selectedSize={selectedSize}
-            onSelectSize={setSelectedSize}
+            onSelectSize={(size) => {
+              logActivity('PRODUCT', 'Selected shoe size', {
+                productId: product.id,
+                name: product.name,
+                size,
+              });
+              setSelectedSize(size);
+            }}
           />
 
           <div style={{ display: 'flex', gap: '12px' }}>

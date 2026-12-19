@@ -4,6 +4,7 @@ import { productService } from '../services/productService';
 import ProductCard from '../components/common/ProductCard';
 import Loader from '../components/common/Loader';
 import EmptyState from '../components/common/EmptyState';
+import { logActivity } from '../utils/activityLogger';
 
 export default function ShopPage() {
   const [products, setProducts] = useState([]);
@@ -27,6 +28,13 @@ export default function ShopPage() {
         if (active) {
           setProducts(data);
           setLoading(false);
+          logActivity('SHOP', 'Filtered archive', {
+            search: search || '(none)',
+            category,
+            brand,
+            sort,
+            resultCount: data.length,
+          });
         }
       })
       .catch(() => {

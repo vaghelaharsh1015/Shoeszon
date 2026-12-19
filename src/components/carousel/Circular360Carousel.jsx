@@ -10,6 +10,7 @@ import {
 import { useCart } from '../../context/CartContext';
 import { useWishlist } from '../../context/WishlistContext';
 import ProductDetailsAccordion from '../product/ProductDetailsAccordion';
+import { logActivity } from '../../utils/activityLogger';
 import './Circular360Carousel.css';
 
 function normalizeAngle(deg) {
@@ -110,11 +111,16 @@ export default function Circular360Carousel({ products = [] }) {
     return () => el.removeEventListener('wheel', handleWheel);
   }, [mode, activeIndex, stepAngle, total]);
 
+  // Log when active shoe in the 3D orbit changes
   useEffect(() => {
-    return () => {
-      if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
-    };
-  }, []);
+    if (!activeProduct) return;
+    logActivity('CAROUSEL', 'Active shoe changed', {
+      index: activeIndex + 1,
+      productId: activeProduct.id,
+      name: activeProduct.name,
+      mode,
+    });
+  }, [activeIndex, activeProduct, mode]);
 
   if (!total || !activeProduct) return null;
 
@@ -124,12 +130,20 @@ export default function Circular360Carousel({ products = [] }) {
     currentAngleRef.current = startAngle;
     setDisplayAngle(startAngle);
     setMode('orbit');
+    logActivity('CAROUSEL', 'Switched to 3D orbit mode', {
+      productId: activeProduct.id,
+      name: activeProduct.name,
+    });
   };
 
   const selectShoeFromOrbit = (index) => {
     if (wasDraggingRef.current) return;
     const targetProduct = products[index];
     if (targetProduct) {
+      logActivity('CAROUSEL', 'Clicked shoe in 3D orbit', {
+        productId: targetProduct.id,
+        name: targetProduct.name,
+      });
       navigate(`/product/${targetProduct.id}`);
     }
   };
@@ -206,7 +220,13 @@ export default function Circular360Carousel({ products = [] }) {
             <div className="detail-left">
               <div
                 className="detail-hero-stage"
-                onClick={() => navigate(`/product/${activeProduct.id}`)}
+                onClick={() => {
+                  logActivity('CAROUSEL', 'Clicked hero shoe image', {
+                    productId: activeProduct.id,
+                    name: activeProduct.name,
+                  });
+                  navigate(`/product/${activeProduct.id}`);
+                }}
                 title="Click to open full product page · Scroll to browse 3D orbit"
                 style={{ cursor: 'pointer' }}
               >

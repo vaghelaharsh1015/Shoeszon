@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { cartService } from '../services/cartService';
+import { logActivity } from '../utils/activityLogger';
 
 const CartContext = createContext(null);
 
@@ -32,6 +33,13 @@ export function CartProvider({ children }) {
 
   const addToCart = (product, size, quantity = 1) => {
     if (!product || !size) return;
+    logActivity('CART', 'Added item to bag', {
+      productId: product.id,
+      name: product.name,
+      size,
+      quantity,
+      price: product.price,
+    });
     setItems((prev) => {
       const existingIndex = prev.findIndex(
         (entry) => entry.productId === product.id && entry.size === size
@@ -61,6 +69,7 @@ export function CartProvider({ children }) {
   };
 
   const removeFromCart = (productId, size) => {
+    logActivity('CART', 'Removed item from bag', { productId, size });
     setItems((prev) =>
       prev.filter(
         (entry) => !(entry.productId === productId && entry.size === size)
@@ -73,6 +82,7 @@ export function CartProvider({ children }) {
       removeFromCart(productId, size);
       return;
     }
+    logActivity('CART', 'Updated item quantity', { productId, size, quantity });
     setItems((prev) =>
       prev.map((entry) =>
         entry.productId === productId && entry.size === size
@@ -83,6 +93,7 @@ export function CartProvider({ children }) {
   };
 
   const clearCart = async () => {
+    logActivity('CART', 'Cleared shopping bag');
     setItems([]);
     await cartService.clearCart();
   };

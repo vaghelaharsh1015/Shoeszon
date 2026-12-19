@@ -1,5 +1,6 @@
 import { createContext, useContext, useState } from 'react';
 import { authService } from '../services/authService';
+import { logActivity } from '../utils/activityLogger';
 
 const AuthContext = createContext(null);
 
@@ -14,8 +15,10 @@ export function AuthProvider({ children }) {
     try {
       const loggedInUser = await authService.login(credentials);
       setUser(loggedInUser);
+      logActivity('AUTH', 'User signed in', { email: loggedInUser.email });
       return loggedInUser;
     } catch (err) {
+      logActivity('AUTH', 'Sign in failed', { error: err.message });
       setError(err.message || 'Unable to sign in');
       throw err;
     } finally {
@@ -29,8 +32,10 @@ export function AuthProvider({ children }) {
     try {
       const newUser = await authService.signup(payload);
       setUser(newUser);
+      logActivity('AUTH', 'Account created', { email: newUser.email });
       return newUser;
     } catch (err) {
+      logActivity('AUTH', 'Signup failed', { error: err.message });
       setError(err.message || 'Unable to create account');
       throw err;
     } finally {
@@ -39,6 +44,7 @@ export function AuthProvider({ children }) {
   };
 
   const logout = () => {
+    logActivity('AUTH', 'User signed out', { email: user?.email });
     authService.logout();
     setUser(null);
   };

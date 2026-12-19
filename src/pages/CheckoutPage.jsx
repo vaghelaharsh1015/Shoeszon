@@ -5,6 +5,7 @@ import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { orderService } from '../services/orderService';
 import EmptyState from '../components/common/EmptyState';
+import { logActivity } from '../utils/activityLogger';
 
 export default function CheckoutPage() {
   const { items, subtotal, shipping, total, clearCart } = useCart();
@@ -102,8 +103,14 @@ export default function CheckoutPage() {
         shippingAddress: form,
       });
       await clearCart();
+      logActivity('ORDER', 'Order placed successfully', {
+        orderId: order.id,
+        total: order.total,
+        itemCount: items.length,
+      });
       setConfirmedOrder(order);
     } catch (err) {
+      logActivity('ORDER', 'Order placement failed', { error: err.message });
       setError(err.message || 'Could not place order. Please try again.');
     } finally {
       setSubmitting(false);
